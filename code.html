@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AYUSH to ICD-11 Mapping Framework</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            margin-left: -20px;
+            margin-top: -20px;
+            z-index: 1001; /* Ensure loader is on top */
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            color: white;
+            opacity: 0;
+            transition: opacity 0.3s ease-in-out;
+            z-index: 1000;
+        }
+        .toast.show {
+            opacity: 1;
+        }
+        .toast.success { background-color: #28a745; }
+        .toast.error { background-color: #dc3545; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <!-- Main Container -->
+    <div class="container mx-auto p-4 md:p-8 max-w-7xl">
+
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Automated AYUSH to ICD-11 Mapping</h1>
+            <p class="text-md text-gray-600 mt-2">Enter an AYUSH term and get its closest ICD-11 equivalents automatically.</p>
+        </header>
+
+        <div id="loader" class="loader hidden"></div>
+        <div id="toast" class="toast"></div>
+
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+            <!-- Mapping Input Form (Left/Top) -->
+            <div class="lg:col-span-2 bg-white p-6 rounded-lg shadow-md border border-gray-200">
+                <h2 class="text-2xl font-semibold mb-6 text-gray-800 border-b pb-3">Find ICD-11 Equivalents</h2>
+                <form id="mappingForm" class="space-y-6">
+                    
+                    <!-- AYUSH System Selection -->
+                    <div>
+                        <label for="ayushSystem" class="block text-sm font-medium text-gray-700 mb-1">AYUSH System</label>
+                        <select id="ayushSystem" name="ayushSystem" class="w-full p-3 border border-gray-300 rounded-md shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                            <option value="">Select System</option>
+                            <option value="Ayurveda">Ayurveda</option>
+                            <option value="Yoga">Yoga & Naturopathy</option>
+                            <option value="Unani">Unani</option>
+                            <option value="Siddha">Siddha</option>
+                            <option value="Homoeopathy">Homoeopathy</option>
+                        </select>
+                    </div>
+
+                    <!-- AYUSH Term -->
+                    <div>
+                        <label for="ayushTerm" class="block text-sm font-medium text-gray-700 mb-1">AYUSH Diagnostic Term</label>
+                        <input type="text" id="ayushTerm" name="ayushTerm" placeholder="e.g., Jvara" class="w-full p-3 border border-gray-300 rounded-md shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+
+                    <!-- AYUSH Description -->
+                    <div>
+                        <label for="ayushDescription" class="block text-sm font-medium text-gray-700 mb-1">Description & Symptoms (in AYUSH context)</label>
+                        <textarea id="ayushDescription" name="ayushDescription" rows="4" placeholder="Describe the condition, its symptoms, and diagnostic criteria as per the selected AYUSH system. More detail will yield a better result." class="w-full p-3 border border-gray-300 rounded-md shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"></textarea>
+                    </div>
+                    
+                    <!-- Action Buttons -->
+                    <div class="flex items-center justify-end space-x-4 pt-4">
+                         <button type="button" id="clearBtn" class="px-6 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 transition">Clear</button>
+                        <button type="submit" class="px-6 py-2 bg-blue-600 text-white font-semibold rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition">Find Mapping</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Mappings History (Right/Bottom) -->
+            <div class="lg:col-span-1 bg-white p-6 rounded-lg shadow-md border border-gray-200">
+                <h2 class="text-2xl font-semibold mb-4 text-gray-800 border-b pb-3">Mapping History</h2>
+                
+                <!-- Search Bar -->
+                <div class="mb-4">
+                    <input type="text" id="searchHistory" placeholder="Search by AYUSH term..." class="w-full p-2 border border-gray-300 rounded-md shadow-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                </div>
+
+                <div id="mappingsList" class="space-y-4 h-[550px] overflow-y-auto pr-2">
+                    <!-- Mappings will be dynamically inserted here -->
+                     <p id="noMappingsText" class="text-gray-500 text-center mt-8">No mappings generated yet.</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Confirmation Modal -->
+    <div id="confirmationModal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50">
+        <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+            <div class="mt-3 text-center">
+                <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
+                    <svg class="h-6 w-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                    </svg>
+                </div>
+                <h3 class="text-lg leading-6 font-medium text-gray-900" id="modalTitle">Delete Mapping</h3>
+                <div class="mt-2 px-7 py-3">
+                    <p class="text-sm text-gray-500" id="modalMessage">Are you sure you want to delete this mapping from your history?</p>
+                </div>
+                <div class="items-center px-4 py-3">
+                    <button id="modalConfirmBtn" class="px-4 py-2 bg-red-500 text-white text-base font-medium rounded-md w-auto shadow-sm hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500">
+                        Delete
+                    </button>
+                    <button id="modalCancelBtn" class="px-4 py-2 ml-3 bg-gray-200 text-gray-900 text-base font-medium rounded-md w-auto shadow-sm hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-300">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+     <script type="module">
+    // --- Firebase Configuration ---
+    // IMPORTANT: Replace these with your actual Firebase project configuration
+    const firebaseConfig = {
+      apiKey: "AIzaSyBGqUCVyfRSxymgUeGa3StPTbiToOHNlys",
+      authDomain: "sihproject-bf330.firebaseapp.com",
+      projectId: "sihproject-bf330",
+      storageBucket: "sihproject-bf330.appspot.com",
+      messagingSenderId: "401601952609",
+      appId: "1:401601952609:web:d83f13902c66465535a320"
+    };
+    const appId = 'sihproject-bf330';
+
+    // --- Firebase Initialization ---
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getFirestore, collection, addDoc, onSnapshot, doc, deleteDoc, query, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+    
+    let userId = null;
+
+    // --- UI Elements ---
+    const mappingForm = document.getElementById('mappingForm');
+    const mappingsList = document.getElementById('mappingsList');
+    const noMappingsText = document.getElementById('noMappingsText');
+    const loader = document.getElementById('loader');
+    const clearBtn = document.getElementById('clearBtn');
+    const searchHistoryInput = document.getElementById('searchHistory');
+    const toast = document.getElementById('toast');
+    const confirmationModal = document.getElementById('confirmationModal');
+    const modalConfirmBtn = document.getElementById('modalConfirmBtn');
+    const modalCancelBtn = document.getElementById('modalCancelBtn');
+    const modalMessage = document.getElementById('modalMessage');
+
+    // --- Authentication ---
+    onAuthStateChanged(auth, async (user) => {
+        if (user) {
+            userId = user.uid;
+            console.log("User authenticated with UID:", userId);
+            await loadMappingHistory();
+        } else {
+            console.log("No user signed in. Attempting to sign in.");
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Error during sign-in:", error);
+                showToast('Authentication failed. Please refresh.', 'error');
+            }
+        }
+    });
+
+    // --- Toast Notification ---
+    function showToast(message, type = 'success') {
+        toast.textContent = message;
+        // FIXED: Used backticks for the template literal
+        toast.className = `toast show ${type}`;
+        setTimeout(() => {
+            toast.className = toast.className.replace('show', '');
+        }, 3000);
+    }
+    
+    // --- Form Validation ---
+    function validateForm() {
+        const requiredFields = ['ayushSystem', 'ayushTerm', 'ayushDescription'];
+        for (const fieldId of requiredFields) {
+            const field = document.getElementById(fieldId);
+            if (!field.value.trim()) {
+                // FIXED: Used backticks for the template literal
+                showToast(`Please fill out the '${field.previousElementSibling.textContent}' field.`, 'error');
+                field.focus();
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // --- Gemini API Call ---
+    // --- Gemini API Call ---
+async function getIcdEquivalent(ayushSystem, ayushTerm, ayushDescription) {
+    // IMPORTANT: Replace this with your actual Gemini API Key
+    const apiKey = "AIzaSyDCeSZgNYITKJZoPeMOnr6EWVGhGWKgtMo"; // This is your key
+
+    // FIXED: The model name has been updated to 'gemini-1.5-flash-latest'
+    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${apiKey}`;
+
+    const systemPrompt = `You are an expert medical coder specializing in mapping traditional medicine systems to modern classification standards. Your task is to find the top 3 most appropriate ICD-11 codes for a given AYUSH diagnostic term. Analyze the provided term, system, and description to determine the best matches. Provide your answer as a JSON object containing a single key "mappings", which is an array of objects. Each object in the array should have four keys: "icdCode" (string), "icdDescription" (string), "rationale" (string, explaining why this code is a potential match), and "similarityScore" (a number between 0.0 and 1.0 indicating the confidence of the match).`;
+    const userQuery = `Map the following AYUSH term to ICD-11:\n\nSystem: ${ayushSystem}\nTerm: ${ayushTerm}\nDescription: ${ayushDescription}`;
+
+    const payload = {
+        contents: [{ parts: [{ text: userQuery }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+                type: "OBJECT",
+                properties: {
+                    "mappings": {
+                        type: "ARRAY",
+                        items: {
+                            type: "OBJECT",
+                            properties: {
+                                "icdCode": { "type": "STRING" },
+                                "icdDescription": { "type": "STRING" },
+                                "rationale": { "type": "STRING" },
+                                "similarityScore": { "type": "NUMBER" }
+                            },
+                            required: ["icdCode", "icdDescription", "rationale", "similarityScore"]
+                        }
+                    }
+                },
+                required: ["mappings"]
+            }
+        }
+    };
+    
+    try {
+        const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+            throw new Error(`API call failed with status: ${response.status}`);
+        }
+        
+        const result = await response.json();
+        const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) {
+            throw new Error("Invalid response structure from API.");
+        }
+        const parsedJson = JSON.parse(text);
+        return parsedJson.mappings;
+
+    } catch (error) {
+        console.error("Gemini API error:", error);
+        throw error; // Re-throw to be caught by the caller
+    }
+}
+    // --- Firestore Operations ---
+    const getMappingsCollection = () => {
+        // FIXED: Used backticks for the template literal
+        return collection(db, `artifacts/${appId}/users/${userId}/mappings`);
+    }
+
+    async function handleFormSubmit(e) {
+        e.preventDefault();
+        if (!userId) {
+            showToast('User not authenticated. Cannot proceed.', 'error');
+            return;
+        }
+        if (!validateForm()) return;
+        
+        setLoading(true);
+
+        try {
+            const ayushSystem = mappingForm.ayushSystem.value;
+            const ayushTerm = mappingForm.ayushTerm.value;
+            const ayushDescription = mappingForm.ayushDescription.value;
+
+            const icdResults = await getIcdEquivalent(ayushSystem, ayushTerm, ayushDescription);
+
+            if (!icdResults || icdResults.length === 0) {
+                throw new Error("No mappings returned from the API.");
+            }
+
+            const fullMappingData = {
+                ayushSystem,
+                ayushTerm,
+                ayushDescription,
+                icdMappings: icdResults,
+                createdAt: new Date().toISOString()
+            };
+
+            await addDoc(getMappingsCollection(), fullMappingData);
+            showToast('Mappings found and saved to history!');
+            
+        } catch (error) {
+            console.error("Error during mapping process:", error);
+            showToast('Failed to find mapping. Please try again.', 'error');
+        } finally {
+            setLoading(false);
+        }
+    }
+    
+    async function deleteMapping(id) {
+        if (!userId) {
+            showToast('User not authenticated. Cannot delete.', 'error');
+            return;
+        }
+        
+        showConfirmationModal('Are you sure you want to delete this mapping from your history?', async () => {
+            setLoading(true);
+            try {
+                // FIXED: Used backticks for the template literal
+                const docRef = doc(db, `artifacts/${appId}/users/${userId}/mappings`, id);
+                await deleteDoc(docRef);
+                showToast('Mapping deleted from history.');
+            } catch (error) {
+                console.error("Error deleting mapping:", error);
+                showToast('Failed to delete mapping.', 'error');
+            } finally {
+                setLoading(false);
+            }
+        });
+    }
+
+    // --- Confirmation Modal Logic ---
+    let confirmCallback = null;
+    function showConfirmationModal(message, callback) {
+        modalMessage.textContent = message;
+        confirmCallback = callback;
+        confirmationModal.classList.remove('hidden');
+    }
+
+    function hideConfirmationModal() {
+        confirmationModal.classList.add('hidden');
+        confirmCallback = null;
+    }
+
+    modalConfirmBtn.addEventListener('click', () => {
+        if (confirmCallback) {
+            confirmCallback();
+        }
+        hideConfirmationModal();
+    });
+
+    modalCancelBtn.addEventListener('click', hideConfirmationModal);
+
+    function loadMappingHistory() {
+        if (!userId) return;
+        setLoading(true);
+        const mappingsQuery = query(getMappingsCollection(), orderBy("createdAt", "desc"));
+        
+        onSnapshot(mappingsQuery, (snapshot) => {
+            let allMappings = [];
+            if (snapshot.empty) {
+                noMappingsText.style.display = 'block';
+                mappingsList.innerHTML = '';
+            } else {
+                noMappingsText.style.display = 'none';
+                snapshot.forEach(doc => {
+                    allMappings.push({ id: doc.id, ...doc.data() });
+                });
+            }
+            
+            window.allMappings = allMappings;
+            renderMappings(window.allMappings, searchHistoryInput.value);
+
+            setLoading(false);
+        }, (error) => {
+            console.error("Error fetching mapping history:", error);
+            showToast('Could not fetch history.', 'error');
+            setLoading(false);
+        });
+    }
+    
+    // --- UI Rendering ---
+    function renderMappings(mappings, searchTerm = '') {
+        mappingsList.innerHTML = '';
+        
+        const filteredMappings = mappings.filter(m => 
+            m.ayushTerm.toLowerCase().includes(searchTerm.toLowerCase())
+        );
+
+        if (filteredMappings.length === 0 && mappings.length > 0) {
+            // FIXED: Wrapped the HTML string in backticks
+            mappingsList.innerHTML = `<p class="text-gray-500 text-center mt-8">No matches found for "${searchTerm}".</p>`;
+            noMappingsText.style.display = 'none';
+            return;
+        }
+        
+        if (filteredMappings.length === 0) {
+            noMappingsText.style.display = 'block';
+            return;
+        } else {
+            noMappingsText.style.display = 'none';
+        }
+
+
+        filteredMappings.forEach(m => {
+            if (!m.icdMappings || m.icdMappings.length === 0) return; 
+
+            const topMatch = m.icdMappings[0];
+
+            const div = document.createElement('div');
+            div.className = 'p-4 border border-gray-200 rounded-lg bg-gray-50 cursor-pointer hover:bg-gray-100 transition';
+            div.innerHTML = `
+                <div class="flex justify-between items-start">
+                    <div class="flex-1 pr-4">
+                        <p class="font-semibold text-blue-600">${m.ayushTerm} <span class="text-gray-500 font-normal">(${m.ayushSystem})</span></p>
+                        <p class="text-sm text-gray-600 mt-1">
+                            <span class="font-medium text-gray-900">Top Match:</span> ${topMatch.icdDescription.substring(0, 70)}...
+                        </p>
+                    </div>
+                    <div class="flex flex-col items-end ml-2 flex-shrink-0">
+                        <div class="bg-blue-100 text-blue-800 text-sm font-semibold px-3 py-1.5 rounded-md" title="Top ICD-11 Match">
+                            ${topMatch.icdCode} <span class="font-normal">(${(topMatch.similarityScore * 100).toFixed(0)}%)</span>
+                        </div>
+                        <button data-id="${m.id}" class="delete-btn p-1 text-gray-500 hover:text-red-600 transition mt-2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 pointer-events-none" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg>
+                        </button>
+                    </div>
+                </div>
+                <div id="details-${m.id}" class="details-panel hidden mt-4 text-sm space-y-4 text-gray-600 border-t pt-3">
+                    <p><strong>Original AYUSH Description:</strong> ${m.ayushDescription || 'N/A'}</p>
+                    <h4 class="font-semibold text-gray-800 pt-2 border-b pb-2">Potential ICD-11 Matches</h4>
+                    ${m.icdMappings.map((match, index) => `
+                        <div class="p-3 rounded-md border ${index === 0 ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}">
+                            <div class="flex justify-between items-center mb-2">
+                                <p class="font-bold text-gray-900">${match.icdCode}</p>
+                                <div class="flex items-center space-x-2">
+                                    <span class="text-xs font-semibold bg-blue-100 text-blue-800 px-2 py-1 rounded-full">${(match.similarityScore * 100).toFixed(0)}% Match</span>
+                                    ${/* FIXED: Wrapped the 'else' part of the ternary in backticks */ ''}
+                                    ${index === 0 ? '<span class="text-xs font-semibold bg-green-200 text-green-800 px-2 py-1 rounded-full">Top Match</span>' : `<span class="text-xs font-semibold bg-gray-200 text-gray-700 px-2 py-1 rounded-full">Alternative #${index}</span>`}
+                                </div>
+                            </div>
+                            <p><strong>Description:</strong> ${match.icdDescription}</p>
+                            <p class="mt-1"><strong>Rationale:</strong> ${match.rationale}</p>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            div.addEventListener('click', (e) => {
+                if (!e.target.closest('button')) {
+                    // FIXED: Used backticks for the template literal
+                    document.getElementById(`details-${m.id}`).classList.toggle('hidden');
+                }
+            });
+            mappingsList.appendChild(div);
+        });
+        document.querySelectorAll('.delete-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation(); 
+                deleteMapping(btn.dataset.id)
+            });
+        });
+    }
+    
+    function setLoading(isLoading) {
+        loader.classList.toggle('hidden', !isLoading);
+    }
+    
+    function resetForm() {
+        mappingForm.reset();
+    }
+
+    // --- Event Listeners ---
+    mappingForm.addEventListener('submit', handleFormSubmit);
+    clearBtn.addEventListener('click', resetForm);
+    searchHistoryInput.addEventListener('keyup', () => {
+        renderMappings(window.allMappings || [], searchHistoryInput.value);
+    });
+
+</script>
+</body>
+</html>
